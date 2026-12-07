@@ -1,4 +1,10 @@
-# 🚀 Standalone Non-GCP Story Alternator Backend
+# Standalone service
+
+The current reading library runs with `python reader_service.py`. See the [product README](../README.md) for installation, deployment, provider configuration and recovery.
+
+## Legacy API reference
+
+The material below describes the earlier service exposed as `legacy_main:app` for compatibility.
 
 A 100% self-contained Python FastAPI backend that runs **completely offline / locally without any Google Cloud dependencies** (No GCP credentials, no Firestore, no Vertex AI required).
 

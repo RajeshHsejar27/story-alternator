@@ -1,6 +1,7 @@
 import sqlite3
 import os
 import json
+from typing import List, Dict, Optional, Any
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "story_database.sqlite")
 
@@ -32,6 +33,7 @@ def init_db():
         chapter TEXT NOT NULL,
         img TEXT,
         text TEXT NOT NULL,
+        provider_used TEXT,
         FOREIGN KEY (book_id) REFERENCES books (id)
     )
     """)
@@ -45,12 +47,42 @@ def init_db():
     )
     """)
 
+    # AI Providers configuration table
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS ai_providers (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL,
+        base_url TEXT,
+        api_key TEXT,
+        default_model TEXT,
+        is_enabled BOOLEAN DEFAULT 1,
+        priority INTEGER DEFAULT 100,
+        last_tested_at TIMESTAMP,
+        last_test_status TEXT,
+        last_test_error TEXT,
+        available_models TEXT
+    )
+    """)
+
+    # Migrate: add provider_used column if not exists (for existing databases)
+    try:
+        cursor.execute("ALTER TABLE branches ADD COLUMN provider_used TEXT")
+    except sqlite3.OperationalError:
+        pass  # Column already exists
+
     conn.commit()
 
     # Seed default books if empty
     cursor.execute("SELECT COUNT(*) as count FROM books")
     if cursor.fetchone()["count"] == 0:
         seed_default_data(cursor)
+        conn.commit()
+
+    # Seed default providers if empty
+    cursor.execute("SELECT COUNT(*) as count FROM ai_providers")
+    if cursor.fetchone()["count"] == 0:
+        seed_default_providers(cursor)
         conn.commit()
 
     conn.close()
@@ -120,4 +152,164 @@ def seed_default_data(cursor):
         )
     ]
 
-    cursor.executemany("INSERT INTO branches VALUES (?, ?, ?, ?, ?, ?)", branches)
+    cursor.executemany("INSERT INTO branches (id, book_id, title, chapter, img, text) VALUES (?, ?, ?, ?, ?, ?)", branches)
+
+
+def seed_default_providers(cursor):
+    """Seed default AI providers into the database."""
+    providers = [
+        (
+            "ollama",
+            "Local Ollama",
+            "ollama",
+            "http://localhost:11434/api/generate",
+            None,
+            "mistral",
+            1,
+            10,
+            None,
+            None,
+            None,
+            json.dumps(["mistral"]),
+        ),
+        (
+            "openrouter",
+            "OpenRouter",
+            "openrouter",
+            "https://openrouter.ai/api/v1",
+            None,
+            "mistralai/mistral-7b-instruct",
+            0,
+            50,
+            None,
+            None,
+            None,
+            json.dumps([]),
+        ),
+        (
+            "groq",
+            "Groq",
+            "groq",
+            "https://api.groq.com/openai/v1",
+            None,
+            "llama3-8b-8192",
+            0,
+            60,
+            None,
+            None,
+            None,
+            json.dumps([]),
+        ),
+        (
+            "fallback",
+            "Offline Fallback",
+            "fallback",
+            "",
+            None,
+            "rule-based-fallback",
+            1,
+            999,
+            None,
+            "connected",
+            None,
+            json.dumps(["rule-based-fallback"]),
+        ),
+    ]
+
+    cursor.executemany(
+        "INSERT INTO ai_providers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        providers,
+    )
+
+
+# --- Provider CRUD ---
+
+def get_providers() -> List[Dict[str, Any]]:
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT * FROM ai_providers ORDER BY priority ASC, name ASC"
+    )
+    rows = cursor.fetchall()
+    conn.close()
+    return [dict(row) for row in rows]
+
+
+def get_provider_by_id(provider_id: str) -> Optional[Dict[str, Any]]:
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM ai_providers WHERE id = ?", (provider_id,))
+    row = cursor.fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def upsert_provider(provider: Dict[str, Any]) -> None:
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        INSERT INTO ai_providers (id, name, type, base_url, api_key, default_model, is_enabled, priority, last_tested_at, last_test_status, last_test_error, available_models)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            name=excluded.name,
+            type=excluded.type,
+            base_url=excluded.base_url,
+            api_key=excluded.api_key,
+            default_model=excluded.default_model,
+            is_enabled=excluded.is_enabled,
+            priority=excluded.priority,
+            last_tested_at=excluded.last_tested_at,
+            last_test_status=excluded.last_test_status,
+            last_test_error=excluded.last_test_error,
+            available_models=excluded.available_models
+        """,
+        (
+            provider.get("id"),
+            provider.get("name"),
+            provider.get("type"),
+            provider.get("base_url"),
+            provider.get("api_key"),
+            provider.get("default_model"),
+            1 if provider.get("is_enabled") else 0,
+            provider.get("priority", 100),
+            provider.get("last_tested_at"),
+            provider.get("last_test_status"),
+            provider.get("last_test_error"),
+            provider.get("available_models"),
+        ),
+    )
+    conn.commit()
+    conn.close()
+
+
+def delete_provider(provider_id: str) -> bool:
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM ai_providers WHERE id = ?", (provider_id,))
+    deleted = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return deleted
+
+
+def update_provider_test(provider_id: str, status: str, error: Optional[str], models: List[str]) -> None:
+    import datetime
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        UPDATE ai_providers
+        SET last_tested_at = ?, last_test_status = ?, last_test_error = ?, available_models = ?
+        WHERE id = ?
+        """,
+        (
+            datetime.datetime.utcnow().isoformat(),
+            status,
+            error,
+            json.dumps(models),
+            provider_id,
+        ),
+    )
+    conn.commit()
+    conn.close()

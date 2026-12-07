@@ -1,11 +1,12 @@
-import { useState } from 'react';
-import type { Book, ChatMessage } from './types';
+import { useState, useEffect } from 'react';
+import type { Book, ChatMessage, AIProvider } from './types';
 import { Navbar } from './components/Navbar';
 import { CatalogTab } from './components/CatalogTab';
 import { ReaderTab } from './components/ReaderTab';
 import { StoryTreeFlowchartTab } from './components/StoryTreeFlowchartTab';
 import { ChatbotTab } from './components/ChatbotTab';
 import { UploadModal } from './components/UploadModal';
+import { ProviderSettingsTab } from './components/ProviderSettingsTab';
 
 const initialBooks: Book[] = [
   {
@@ -93,19 +94,42 @@ const initialBooks: Book[] = [
 ];
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<'catalog' | 'reader' | 'flowchart' | 'chatbot'>('catalog');
+  const [activeTab, setActiveTab] = useState<'catalog' | 'reader' | 'flowchart' | 'chatbot' | 'provider-settings'>('catalog');
   const [books, setBooks] = useState<Book[]>(initialBooks);
   const [activeBookId, setActiveBookId] = useState<string>("pride_and_prejudice");
   const [activeBranchId, setActiveBranchId] = useState<string>("pride_orig");
   const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [providers, setProviders] = useState<AIProvider[]>([]);
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: '1',
       sender: 'agent',
-      text: "Greetings! I am your AI Story Alternator Copilot powered by Gemini 2.5 Flash & Vertex AI Agent Engine. Select a book, choose a pivot scenario chip, or ask me to alter any plotline in authentic literary style!"
+      text: "Greetings! I am your AI Story Alternator Copilot. Select a book, choose a pivot scenario chip, or ask me to alter any plotline in authentic literary style!"
     }
   ]);
+
+  useEffect(() => {
+    const fetchProviders = async () => {
+      try {
+        const resp = await fetch('/api/providers');
+        if (resp.ok) {
+          const data = await resp.json();
+          setProviders(data.providers || []);
+        }
+      } catch {
+        // Providers endpoint may not be available yet
+      }
+    };
+    fetchProviders();
+  }, []);
+
+  const handleRefreshProviders = () => {
+    fetch('/api/providers')
+      .then(resp => resp.json())
+      .then(data => setProviders(data.providers || []))
+      .catch(() => {});
+  };
 
   const activeBook = books.find((b) => b.id === activeBookId) || books[0];
 
@@ -227,6 +251,7 @@ export function App() {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         activeBookTitle={activeBook.title}
+        activeProviderName={providers.find(p => p.priority === Math.min(...providers.filter(x => x.is_enabled).map(x => x.priority)))?.name}
       />
 
       <main className="main-content">
@@ -266,11 +291,19 @@ export function App() {
         {activeTab === 'chatbot' && (
           <ChatbotTab
             messages={messages}
+            providers={providers}
             onSendMessage={handleSendMessage}
             onOpenBranchInReader={handleOpenBranchInReader}
           />
         )}
       </main>
+
+        {activeTab === 'provider-settings' && (
+          <ProviderSettingsTab
+            providers={providers}
+            onRefresh={handleRefreshProviders}
+          />
+        )}
 
       <UploadModal
         isOpen={isUploadOpen}

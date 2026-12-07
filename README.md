@@ -1,104 +1,73 @@
-# 📖 Story Alternator — Enterprise Book Reading & Plot Pivot Platform
+# Story Alternator
 
-An interactive enterprise e-book reading platform and agentic AI narrative alternator built with **React 19**, **React Flow**, **FastAPI**, **Gemini 2.5 Flash**, **Ollama**, and **SQLite**.
+A private reading library for the web and Linux desktop. Browse a passage-anchored story graph and concise scene map for an imported TXT or reflowable EPUB. Choose a turning point in **Story Alternator**, edit its premise and ending outline, then preview a complete AI-generated story before saving. Accepted story paths appear in **Saved Alterations** and can be exported as EPUB.
 
-![Story Alternator Demo](./demo.gif)
+## Launch the web app
 
----
-
-## 🌟 Overview
-
-The **Story Alternator** allows readers to explore classic literature (*Pride & Prejudice*, *The Great Gatsby*, *Frankenstein*) or upload their own custom `.txt` or `.epub` books. Readers can engage with an AI literary agent to branch story paths at critical narrative nodes, view interactive decision tree flowcharts, generate multi-paragraph alternate chapter pages in the authentic tone of the original author, view visual scene illustrations, and export altered books into downloadable e-book formats.
-
----
-
-## 🚀 How to Run the App (Choose Your Stack)
-
-You can run this project in two modes: **100% Standalone Freeware Mode** (no Google Cloud needed) or **Google Cloud Agent Engine Mode**.
-
----
-
-### Option A: 100% Standalone Freeware Mode (No Google Cloud Required)
-
-Run the full application locally using SQLite, React 19, and Ollama/Groq without any GCP credentials or cloud setup.
+The single launch command is `./run.sh` from the repository root. With Python 3.12, Node 26 and npm available, it installs missing local dependencies, builds the reader and starts the app. It checks the API version and replaces an older copy from this checkout so the updated interface and routes load. Open the URL printed by the launcher (normally [the reading desk](http://127.0.0.1:8000/home)). For manual setup:
 
 ```bash
-# 1. Clone the repository & enter directory
-git clone https://github.com/RajeshHsejar27/story-alternator.git
-cd story-alternator
-
-# 2. Build the React Frontend
-cd frontend-react
-npm install
-npm run build
-cd ..
-
-# 3. Launch the Standalone FastAPI Backend
-cd backend-standalone
-pip install -r requirements.txt
-python main.py
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r backend-standalone/reader-requirements.lock
+(cd frontend-react && npm ci && npm run build)
+.venv/bin/python backend-standalone/reader_service.py
 ```
 
-Open **`http://localhost:8000`** in your browser to launch the full standalone application!
+Open [the local reading library](http://127.0.0.1:8000/home). For frontend development run `npm run dev` in `frontend-react` alongside the Python service. The Vite proxy forwards API requests. Set `STORY_LIBRARY` before launching to select a different library directory. The default web library lives under `~/.local/share/story-alternator`.
 
-> **AI Engine Options for Standalone Mode**:
-> - **Offline Fallback (Default)**: Runs automatically out-of-the-box without setup.
-> - **Ollama (Zero-Cost Local LLM)**: Start Ollama (`ollama run llama3`) on `http://localhost:11434`.
-> - **Groq API**: `export GROQ_API_KEY="your_groq_api_key"` before running `python main.py`.
+## Reading desk and free library
 
----
+Home resumes the most recently read book and lists recent alterations. My library contains imported editions. Saved alterations opens accepted branches at their own saved passages. Use the information buttons for help with reading, story analysis, alternation and storage.
 
-### Option B: Google Cloud Agent Engine Mode (Production ADK)
+Free library includes three Project Gutenberg books in TXT and EPUB, along with illustrations from those editions. The originals are bundled under `frontend-react/public/free-library/`. **Read story** imports the EPUB and opens the first story passage. Both formats can also be downloaded from each card. [The Tale of Peter Rabbit](https://www.gutenberg.org/ebooks/14838) · [The Tale of Benjamin Bunny](https://www.gutenberg.org/ebooks/14407) · [The Velveteen Rabbit](https://www.gutenberg.org/ebooks/11757)
 
-Run with Google Cloud Platform integrations (Vertex AI Memory Bank, Firestore, Imagen 3, GCS).
+Under **Settings → Library storage**, choose an empty folder or an existing library and restart to switch. Each folder has its own books and alterations. The original library stays available in its original folder. Electron uses the native folder chooser. A locally launched Linux web service can use Zenity or KDialog on its owner's display. Headless, hosted and explicitly configured services use `STORY_LIBRARY`.
+
+## Launch the desktop app
+
+Extract `release/story-alternator-linux-x64.tar.gz` and run `story-alternator/story-alternator` inside the extracted directory. The Linux x64 bundle includes Electron, Python, the reader service and the compiled web assets. Its private library lives under Electron’s user-data directory, normally `~/.config/Story Alternator/library` on Linux. Desktop and web each own their library. Only one service can open a given directory at once.
+
+To rebuild, use a relocatable uv-managed CPython 3.12 environment in `.venv`, install the locked reader dependencies, and run `npm ci` in `frontend-react`. Set `ELECTRON_ZIP` to the official Electron 45.6.0 Linux x64 ZIP and run `scripts/package-linux.sh`. The packaging script checks the archive digest. The local release archive is unsigned.
+
+## How storage and generation work
+
+- The service copies originals to a private directory, addresses them by SHA-256 and parses them into immutable, ordered passages. Imports accept UTF-8 or BOM-marked UTF-16 text and DRM-free reflowable EPUB with XHTML spine documents. Limits are 16 MiB input, 48 MiB expanded EPUB and 50,000 passages. An import job survives closing either client.
+- SQLite stores source revisions, parent links, pivot passage indices, reading positions, cached context, drafts and job outcomes. Story analysis and alternate-story jobs are saved and resumable. The map supports nested forks, subtree archive/restore and attaching a new source revision alongside existing paths.
+- Local extractive recaps and reader-authored branches work offline. To generate prose locally, run Ollama on port 11434 with the model named by `OLLAMA_MODEL` (default `mistral`). For OpenRouter or Groq, choose the provider in **Settings** and save its API key. Click **Discover models** to fetch the current provider list, search it, choose a model, then save the selection. The key is stored in the local library folder with owner-only file permissions. Each remote request asks for consent to send that path’s context. A provider failure leaves the draft job available for inspection.
+- Both clients use `/api/v1`. Electron main owns a private loopback service and a fresh credential on every launch. The renderer uses a stable application origin and the same routes as the web app. Reading settings and unsent choice text use the current client profile. Accepted work and generated previews live in the library database.
+
+## Private web deployment
+
+Build the reader image from the repository root. Configure the owner password using a host secret, and set the public hostname used by your HTTPS reverse proxy.
 
 ```bash
-# 1. Environment Configuration
-export GOOGLE_CLOUD_PROJECT="your-gcp-project-id"
-export GOOGLE_CLOUD_LOCATION="us-east1"
-
-# 2. Install Root Dependencies
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-pip install -r frontend/requirements.txt
-
-# 3. Seed Firestore Database
-python scripts/seed_firestore.py
-
-# 4. Run Cloud Backend Proxy
-cd frontend
-python main.py
+docker build -f backend-standalone/reader.Dockerfile -t story-alternator .
+docker run --name story-alternator -p 127.0.0.1:8000:8000 \
+  -v story-library:/data -e STORY_WEB_PASSWORD -e STORY_WEB_HOST story-alternator
 ```
 
-Open **`http://localhost:8080`** in your browser.
+The owner signs in as `reader`. Preserve the original Host header in the proxy and cap upload bodies at 17 MiB. The image requires a password at startup. Configure container secrets in the host’s secret store and protect the persistent volume. This deployment is designed for one owner. Anyone authenticated as that owner shares the same library and permissions. Containerized local inference requires an Ollama endpoint reachable in the service's loopback network namespace.
 
----
+## Migrate, back up and restore
 
-## 🎨 Modern Tech Stack Features
+Close the app or stop the service before maintenance. Work from the repository root. Substitute actual paths below. A packaged Linux build also includes the maintenance script and its Python interpreter under `resources/service`.
 
-- **📖 Story Reader Parchment System**: High-contrast Light Mode reader UI with drop-cap typography, scene artwork banners, and dual **Book & Branch** toolbar selectors.
-- **🕸️ Interactive Story Decision Tree Flowchart (`React Flow`)**: Interactive visual node graph (`@xyflow/react`) mapping canonical story trunks to alternate plot branches with clickable node selection.
-- **💬 AI Narrative Copilot Chatbot**: Real-time story pivot scenario chips, chat message history, and direct *"Read Alternate Storyline Pages in Story Reader Tab"* action triggers.
-- **📚 Enterprise Catalog & Custom E-Book Upload Modal**: Grid view for classic prebuilt books and modal for custom e-book additions.
-- **📤 E-Book Exporter**: Generate and download styled `.epub` and `.html` alternate storybooks.
+```bash
+.venv/bin/python backend-standalone/library_admin.py migrate /path/to/library backend-standalone/story_database.sqlite
+.venv/bin/python backend-standalone/library_admin.py backup /path/to/library /path/to/backup.zip
+.venv/bin/python backend-standalone/library_admin.py restore /path/to/new-library /path/to/backup.zip
+```
 
----
+Migration opens the legacy database read-only and preserves each excerpt with its original title. Legacy branches appear as independent entries in their book’s path map because the earlier database recorded no ancestry. Migration is repeatable. To recover a complete book from an old truncated upload, use **Attach source revision** in the map and supply the original file. The legacy cloud proxy, agent and Firestore tools remain in `frontend/` and `app/`. They have a separate data store and deployment lifecycle.
 
-## 🛠️ Architecture & Tools
+Backups include book text, drafts and sources. Keep them in access-controlled storage and apply your own retention schedule. Deleting a book affects the live library. Existing backup copies follow that retention schedule. Restore verifies checksums and database integrity and requires a fresh destination. For an upgrade, back up first, replace the executable or image, then open a known book, fork and recap. For rollback, preserve newer work and restore the matching pre-upgrade snapshot into a separate directory.
 
-| Component | Freeware Standalone Stack | Google Cloud Stack |
-| :--- | :--- | :--- |
-| **Frontend UI** | React 19 + TypeScript + Vite | React 19 + TypeScript + Vite |
-| **Visual Flowchart** | React Flow (`@xyflow/react`) | React Flow (`@xyflow/react`) |
-| **AI Inference Engine**| Ollama (`llama3`) / Groq / Fallback | Gemini 2.5 Flash + ADK Agent |
-| **Database** | SQLite (`story_database.sqlite`) | Google Cloud Firestore |
-| **Memory Persistence** | SQLite Memory Store | Vertex AI Memory Bank |
-| **Artwork Gen** | Pre-rendered / ComfyUI | Imagen 3 (`generate_scene_illustration`) |
-| **E-Book Export** | Local HTML Exporter | GCS E-Book Exporter (`export_story_ebook`) |
+## Verification and release status
 
----
+```bash
+(cd frontend-react && npm run build)
+.venv/bin/python tests/integration/test_reading_library.py
+node tests/integration/reader_smoke.mjs
+```
 
-## 📄 License & Usage
-
-Created for interactive literature exploration and agentic story generation. Open source and customizable.
+The renderer smoke test uses an installed Google Chrome and a disposable profile. Pass the path to an extracted Linux executable as its argument to run the same journey in Electron. The API tests use disposable libraries. They cover long TXT, EPUB, citations, nested forks, sibling isolation, duplicate commands, path export, archive/restore, backup recovery and invalid inputs. The phase gates and platform scope are in [the revamp plan](PRODUCTION_REVAMP_PLAN.md). Clean-machine qualification, release signing and reader pilot feedback are required before public distribution.

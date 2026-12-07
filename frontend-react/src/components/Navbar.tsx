@@ -1,13 +1,13 @@
 import React from 'react';
-import { BookOpen, GitBranch, MessageSquare, Library } from 'lucide-react';
+import { BookOpen, GitBranch, MessageSquare, Library, Settings, Wifi } from 'lucide-react';
 
 interface NavbarProps {
-  activeTab: 'catalog' | 'reader' | 'flowchart' | 'chatbot';
-  setActiveTab: (tab: 'catalog' | 'reader' | 'flowchart' | 'chatbot') => void;
+  activeTab: 'catalog' | 'reader' | 'flowchart' | 'chatbot' | 'provider-settings';
+  setActiveTab: (tab: 'catalog' | 'reader' | 'flowchart' | 'chatbot' | 'provider-settings') => void;
   activeBookTitle: string;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab, activeBookTitle }) => {
+export const Navbar: React.FC<NavbarProps & { activeProviderName?: string }> = ({ activeTab, setActiveTab, activeBookTitle, activeProviderName }) => {
   return (
     <header className="app-header">
       <div className="brand-container">
@@ -40,10 +40,20 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab, activeB
         >
           <MessageSquare size={16} /> AI Assistant
         </button>
+        <button
+          className={`nav-tab ${activeTab === 'provider-settings' ? 'active' : ''}`}
+          onClick={() => setActiveTab('provider-settings')}
+        >
+          <Settings size={16} /> AI Providers
+        </button>
       </nav>
 
-      <div style={{ fontSize: '0.85rem', color: '#94a3b8', fontWeight: 600 }}>
+      <div style={{ fontSize: '0.85rem', color: '#94a3b8', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
         Active: <span style={{ color: '#ffffff' }}>{activeBookTitle}</span>
+        <div className="provider-status-indicator">
+          <Wifi size={12} style={{ color: '#22c55e' }} />
+          <span style={{ color: '#22c55e', fontSize: '0.75rem' }}>{activeProviderName}</span>
+        </div>
       </div>
     </header>
   );
